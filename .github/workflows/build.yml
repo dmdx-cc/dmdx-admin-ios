@@ -22,7 +22,7 @@ jobs:
         run: |
           xcodebuild \
             -project dmdxAdmin.xcodeproj \
-            -target dmdxAdmin \
+            -scheme dmdxAdmin \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath ./build \
