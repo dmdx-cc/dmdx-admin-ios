@@ -1,0 +1,62 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build unsigned .app (generic iOS device)
+        run: |
+          xcodebuild \
+            -project dmdxAdmin.xcodeproj \
+            -target dmdxAdmin \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath ./build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            TARGETED_DEVICE_FAMILY="1,2" \
+            build
+
+      - name: Package IPA
+        run: |
+          APP_PATH="$(find ./build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -type d | head -n 1)"
+          echo "APP_PATH=$APP_PATH"
+          test -n "$APP_PATH" || { echo "No .app produced"; exit 1; }
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry dmdxAdmin-unsigned.ipa Payload
+          ls -lh dmdxAdmin-unsigned.ipa
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dmdxAdmin-unsigned-ipa
+          path: dmdxAdmin-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Publish to Release (public download, no token needed)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="ios-unsigned-latest"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "dmdxAdmin 未签名 IPA" --notes "iOS 壳：前台 / 管理后台 / 客服工作台。未签名，请用自己的证书重签后安装。"
+          gh release upload "$TAG" dmdxAdmin-unsigned.ipa --clobber
+          echo "IPA_URL=https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/dmdxAdmin-unsigned.ipa" >> "$GITHUB_ENV"
+          echo "Published: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/dmdxAdmin-unsigned.ipa"
